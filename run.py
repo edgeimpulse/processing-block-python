@@ -149,7 +149,7 @@ def parse_features(raw):
     return np.array(data, dtype=float)
 
 
-def parse_state(raw):
+def parse_json_arg(raw):
     # Accept either a path to a JSON file, or an inline JSON value.
     if os.path.isfile(raw):
         with open(raw, 'r') as f:
@@ -157,7 +157,33 @@ def parse_state(raw):
     return json.loads(raw)
 
 
-def build_arg_parser(items, uses_state):
+def parse_named_axes(raw, axis_names, axes):
+    example = json.dumps({name: axes[0] if axes else '<axis>' for name in axis_names})
+    expected = 'Expected a JSON object (inline or a file path) mapping each of {} to one of the axes in --axes {}, e.g. \'{}\''.format(
+        axis_names, axes, example)
+
+    try:
+        named_axes = parse_json_arg(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError('--named-axes is not valid JSON ({}). {}'.format(e, expected)) from e
+
+    if not isinstance(named_axes, dict):
+        raise ValueError('--named-axes must be a JSON object. ' + expected)
+
+    unknown = sorted(set(named_axes) - set(axis_names))
+    missing = [name for name in axis_names if name not in named_axes]
+    if unknown or missing:
+        raise ValueError('--named-axes has the wrong keys (unknown: {}, missing: {}). {}'.format(
+            unknown, missing, expected))
+
+    invalid = {name: axis for name, axis in named_axes.items() if axis not in axes}
+    if invalid:
+        raise ValueError('--named-axes maps to axes that are not in --axes: {}. {}'.format(invalid, expected))
+
+    return named_axes
+
+
+def build_arg_parser(items, uses_state, axis_names):
     parser = argparse.ArgumentParser(description='Run dsp.py generate_features() from the CLI')
     parser.add_argument('--features', required=True,
                          help='Path to a JSON file with a features array, or an inline JSON array')
@@ -166,6 +192,11 @@ def build_arg_parser(items, uses_state):
 
     parser.add_argument('--skip-graphs', action='store_true',
                          help='Do not generate graphs (passes draw_graphs=False), which keeps the output readable')
+
+    if axis_names:
+        parser.add_argument('--named-axes', required=True,
+                             help='Path to a JSON file, or inline JSON, mapping named axes to data axes, '
+                                  'e.g. \'{}\''.format(json.dumps({name: 'acc' + name for name in axis_names})))
 
     if uses_state:
         parser.add_argument('--state', default=None,
@@ -186,7 +217,8 @@ def main():
     validate_parameters_against_function(generate_features, items)
 
     uses_state = bool(parameters.get('info', {}).get('usesState'))
-    parser = build_arg_parser(items, uses_state)
+    axis_names = [axis['name'] for axis in parameters.get('info', {}).get('axes', [])]
+    parser = build_arg_parser(items, uses_state, axis_names)
     args = parser.parse_args()
 
     raw_data = parse_features(args.features)
@@ -200,8 +232,14 @@ def main():
         'sampling_freq': args.frequency,
     }
 
+    if axis_names:
+        try:
+            call_args['named_axes'] = parse_named_axes(args.named_axes, axis_names, axes)
+        except ValueError as e:
+            parser.error(str(e))
+
     if uses_state:
-        call_args['state'] = parse_state(args.state) if args.state is not None else None
+        call_args['state'] = parse_json_arg(args.state) if args.state is not None else None
 
     for item in items:
         arg_name = param_to_arg_name(item['param'])
