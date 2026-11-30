@@ -11,7 +11,11 @@
         "visualization": "dimensionalityReduction",
         "experimental": false,
         "latestImplementationVersion": 1,
-        "hasFeatureImportance": true
+        "hasFeatureImportance": true,
+        "axes": [{
+            "name": "acc",
+            "description": "Accelerometer signal"
+        }]
     },
     "parameters": [
         {

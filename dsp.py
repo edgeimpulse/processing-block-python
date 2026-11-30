@@ -79,7 +79,7 @@ def _spectral_features(values, sampling_freq, spectral_window, fft_lengths_used=
     ]
 
 
-def generate_features(implementation_version, draw_graphs, raw_data, axes, sampling_freq, scale_axes,
+def generate_features(implementation_version, draw_graphs, raw_data, axes, sampling_freq, scale_axes, named_axes,
                      gravity_cutoff=0.7, filter_order=2, spectral_window='hanning'):
     """Extract orientation-, motion-, and frequency-aware accelerometer features."""
     raw_data = np.asarray(raw_data, dtype=float).reshape(-1)
@@ -92,8 +92,17 @@ def generate_features(implementation_version, draw_graphs, raw_data, axes, sampl
     if filter_order < 1 or filter_order > 4:
         raise ValueError('filter_order must be between 1 and 4')
 
-    samples = raw_data.reshape(-1, len(axes)) * float(scale_axes)
-    axis_names = [str(axis) for axis in axes]
+    # Map the named axis (parameters.json) to a data axis; other axes are dropped, regardless of their
+    # position in raw_data.
+    axes = [str(axis) for axis in axes]
+    if 'acc' not in named_axes:
+        raise ValueError('named_axes is missing axis "acc"')
+    axis_name = named_axes['acc']
+    if axis_name not in axes:
+        raise ValueError('named axis "acc" maps to "{}", which is not in axes {}'.format(axis_name, axes))
+
+    axis_names = [axis_name]
+    samples = raw_data.reshape(-1, len(axes))[:, [axes.index(axis_name)]] * float(scale_axes)
     gravity = np.column_stack([
         _filter(samples[:, index], sampling_freq, gravity_cutoff, 'lowpass', filter_order)
         for index in range(samples.shape[1])
