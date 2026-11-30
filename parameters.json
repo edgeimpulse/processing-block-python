@@ -2,16 +2,16 @@
     "version": 1,
     "type": "dsp",
     "info": {
-        "name": "Custom block (Pyodide)",
-        "title": "Custom Block (Pyodide)",
+        "name": "Pyodide multiple files",
+        "title": "Pyodide multiple files",
         "author": "Test User",
         "description": "Custom block example in Pyodide",
         "runtime": "pyodide_v1",
         "preferConvolution": false,
         "visualization": "dimensionalityReduction",
         "experimental": false,
-        "latestImplementationVersion": 1,
-        "hasFeatureImportance": true
+        "hasFeatureImportance": true,
+        "usesState": true
     },
     "parameters": [
         {

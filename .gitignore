@@ -4,3 +4,4 @@ __pycache__/
 features.txt
 features*.txt
 .ei-block-config
+.pycache/

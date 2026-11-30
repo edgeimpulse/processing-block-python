@@ -7,3 +7,4 @@ features.txt
 images/
 README.md
 LICENSE
+.pycache/
