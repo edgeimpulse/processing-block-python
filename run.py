@@ -118,14 +118,18 @@ def cast_param_value(item, raw_value):
 
 
 def format_result(result):
-    # Keep the JSON human-readable, but collapse the (often large) features array to one line.
-    placeholder = '__FEATURES_PLACEHOLDER__'
-    features = result['features']
-    result_without_features = dict(result)
-    result_without_features['features'] = placeholder
+    # Keep the JSON human-readable, but collapse the (often large) features and labels arrays to one line.
+    single_line_keys = [key for key in ('features', 'labels') if key in result]
+    placeholders = {key: '__{}_PLACEHOLDER__'.format(key.upper()) for key in single_line_keys}
 
-    pretty = json.dumps(result_without_features, indent=2)
-    return pretty.replace('"' + placeholder + '"', json.dumps(features))
+    result_with_placeholders = dict(result)
+    for key, placeholder in placeholders.items():
+        result_with_placeholders[key] = placeholder
+
+    pretty = json.dumps(result_with_placeholders, indent=2)
+    for key, placeholder in placeholders.items():
+        pretty = pretty.replace('"' + placeholder + '"', json.dumps(result[key]))
+    return pretty
 
 
 def parse_features(raw):
@@ -145,12 +149,27 @@ def parse_features(raw):
     return np.array(data, dtype=float)
 
 
-def build_arg_parser(items):
+def parse_state(raw):
+    # Accept either a path to a JSON file, or an inline JSON value.
+    if os.path.isfile(raw):
+        with open(raw, 'r') as f:
+            raw = f.read()
+    return json.loads(raw)
+
+
+def build_arg_parser(items, uses_state):
     parser = argparse.ArgumentParser(description='Run dsp.py generate_features() from the CLI')
     parser.add_argument('--features', required=True,
                          help='Path to a JSON file with a features array, or an inline JSON array')
     parser.add_argument('--frequency', required=True, type=float, help='Sampling frequency')
     parser.add_argument('--axes', required=True, help='Comma-separated axis names, e.g. --axes accX,accY,accZ')
+
+    parser.add_argument('--skip-graphs', action='store_true',
+                         help='Do not generate graphs (passes draw_graphs=False), which keeps the output readable')
+
+    if uses_state:
+        parser.add_argument('--state', default=None,
+                             help='Path to a JSON file with existing state, or inline JSON (default: no state)')
 
     for item in items:
         parser.add_argument('--' + item['param'], required=True, help=item.get('help', ''))
@@ -166,7 +185,8 @@ def main():
 
     validate_parameters_against_function(generate_features, items)
 
-    parser = build_arg_parser(items)
+    uses_state = bool(parameters.get('info', {}).get('usesState'))
+    parser = build_arg_parser(items, uses_state)
     args = parser.parse_args()
 
     raw_data = parse_features(args.features)
@@ -174,11 +194,14 @@ def main():
 
     call_args = {
         'implementation_version': parameters['version'],
-        'draw_graphs': True,
+        'draw_graphs': not args.skip_graphs,
         'raw_data': raw_data,
         'axes': axes,
         'sampling_freq': args.frequency,
     }
+
+    if uses_state:
+        call_args['state'] = parse_state(args.state) if args.state is not None else None
 
     for item in items:
         arg_name = param_to_arg_name(item['param'])
@@ -186,6 +209,15 @@ def main():
         call_args[arg_name] = cast_param_value(item, raw_value)
 
     result = generate_features(**call_args)
+
+    if 'state' in call_args:
+        # usesState: the result must contain 'state' (any object, not necessarily JSON-serializable)
+        if 'state' not in result:
+            raise ValueError('parameters.json has usesState set, so generate_features() must return a "state" key')
+        try:
+            json.dumps(result['state'])
+        except (TypeError, ValueError) as e:
+            raise ValueError('"state" returned by generate_features() must be JSON serializable: ' + str(e)) from e
 
     if isinstance(result.get('features'), np.ndarray):
         result['features'] = result['features'].tolist()
