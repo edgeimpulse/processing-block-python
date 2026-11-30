@@ -28,6 +28,9 @@ def generate_features(implementation_version, draw_graphs, raw_data, axes, sampl
     features = []
     labels = []
     fft_lengths_used = []
+    new_state_val = 1 if state is None else state + 1
+
+    features.append(new_state_val)
 
     def add_group(name, values, group_labels):
         group_values = np.asarray(values, dtype=float)
@@ -112,5 +115,5 @@ def generate_features(implementation_version, draw_graphs, raw_data, axes, sampl
             'type': 'flat',
             'shape': {'width': len(features)},
         },
-        'state': 1 if state is None else state + 1,
+        'state': new_state_val,
     }
